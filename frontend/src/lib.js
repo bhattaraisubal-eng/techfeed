@@ -31,6 +31,46 @@ export function youtubeId(url) {
 export const youtubeEmbedUrl = (id) => `https://www.youtube.com/embed/${id}?autoplay=1`;
 export const youtubeWatchUrl = (id) => `https://www.youtube.com/watch?v=${id}`;
 
+// --- Spotify -------------------------------------------------------------------
+
+const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/;   // Spotify ids are 22 base-62 characters
+
+/** The id of a Spotify episode link (open.spotify.com/episode/<id>, optionally
+ *  with a /intl-xx/ language prefix), or null for any other URL. */
+export function spotifyEpisodeId(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.hostname !== "open.spotify.com") return null;
+  const id = parsed.pathname.match(/^(?:\/intl-[a-z-]+)?\/episode\/([^/]+)$/i)?.[1];
+  return id && SPOTIFY_ID.test(id) ? id : null;
+}
+
+// --- the in-page player -------------------------------------------------------------
+
+/** How to play a card inside the page, or null to just open its link.
+ *  {kind, embedUrl, openUrl, openLabel}: one place decides, so the click
+ *  handler and the modal don't care which service it is. */
+export function playerFor(card) {
+  const video = youtubeId(card.url);
+  if (video) {
+    return { kind: "youtube", embedUrl: youtubeEmbedUrl(video), openUrl: youtubeWatchUrl(video), openLabel: "Open on YouTube" };
+  }
+  const episode = spotifyEpisodeId(card.url);
+  if (episode) {
+    return {
+      kind: "spotify",
+      embedUrl: `https://open.spotify.com/embed/episode/${episode}`,
+      openUrl: `https://open.spotify.com/episode/${episode}`,
+      openLabel: "Open in Spotify",
+    };
+  }
+  return null;
+}
+
 // --- thumbnails ------------------------------------------------------------------
 
 /** The image to show for a card, or null for the titled placeholder.

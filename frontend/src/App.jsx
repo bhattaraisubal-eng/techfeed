@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Card from "./Card.jsx";
 import Feed from "./Feed.jsx";
 import { useDebounced, useStoredState, useUrlState } from "./hooks.js";
-import { groupByDate, matchesSearch, youtubeId } from "./lib.js";
+import { groupByDate, matchesSearch, playerFor } from "./lib.js";
 import PlayerModal from "./PlayerModal.jsx";
 import { SECTIONS, findSection } from "./sections.js";
 
@@ -26,7 +26,7 @@ export default function App() {
   const [seenIds, setSeenIds] = useStoredState("techfeed:seen", []);
   const seen = useMemo(() => new Set(seenIds), [seenIds]);
   const [showSaved, setShowSaved] = useState(false);
-  const [playing, setPlaying] = useState(null);         // {card, id, layout} while the player is open
+  const [playing, setPlaying] = useState(null);         // {card, player, layout} while the player is open
 
   const markSeen = useCallback((id) => {
     setSeenIds((ids) => (ids.includes(id) ? ids : [id, ...ids].slice(0, SEEN_LIMIT)));
@@ -43,10 +43,10 @@ export default function App() {
 
   const openCard = useCallback((card, layout, event) => {
     markSeen(card.id);
-    const id = youtubeId(card.url);
-    if (!id || !isPlainClick(event)) return;            // not YouTube: the link opens a new tab
+    const player = playerFor(card);                      // YouTube or Spotify; null for everything else
+    if (!player || !isPlainClick(event)) return;         // no player: the link opens a new tab
     event.preventDefault();
-    setPlaying({ card, id, layout });
+    setPlaying({ card, player, layout });
   }, [markSeen]);
 
   const cardProps = (card) => ({ saved: Boolean(saved[card.id]), seen: seen.has(card.id), onOpen: openCard, onToggleSave: toggleSave });

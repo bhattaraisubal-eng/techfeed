@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  appendUnique, dateGroup, formatDuration, groupByDate, matchesSearch, safeUrl,
-  thumbnailFor, topChannels, youtubeId,
+  appendUnique, dateGroup, formatDuration, groupByDate, matchesSearch, playerFor, safeUrl,
+  spotifyEpisodeId, thumbnailFor, topChannels, youtubeId,
 } from "./lib.js";
 
 const card = (over = {}) => ({
@@ -97,4 +97,32 @@ test("appendUnique never duplicates an id", () => {
 test("safeUrl only allows http(s)", () => {
   assert.equal(safeUrl("https://a.example"), "https://a.example");
   assert.equal(safeUrl("javascript:alert(1)"), undefined);
+});
+
+test("spotifyEpisodeId understands episode links, and nothing else", () => {
+  const id = "1on0uaHs2oWCMwWPId8KSh";
+  assert.equal(spotifyEpisodeId(`https://open.spotify.com/episode/${id}`), id);
+  assert.equal(spotifyEpisodeId(`https://open.spotify.com/episode/${id}?si=abc123`), id);
+  assert.equal(spotifyEpisodeId(`https://open.spotify.com/intl-de/episode/${id}`), id);
+  for (const url of [
+    `https://open.spotify.com/show/${id}`,          // a show, not an episode
+    `https://open.spotify.com/track/${id}`,         // music
+    `https://evil.example/episode/${id}`,
+    "https://open.spotify.com/episode/tooShort",
+    "not a url",
+  ]) assert.equal(spotifyEpisodeId(url), null, url);
+});
+
+test("playerFor: YouTube, Spotify, or null (open a new tab)", () => {
+  const yt = playerFor(card({ url: "https://www.youtube.com/watch?v=wrfbI5eyLAI" }));
+  assert.deepEqual(yt, {
+    kind: "youtube", embedUrl: "https://www.youtube.com/embed/wrfbI5eyLAI?autoplay=1",
+    openUrl: "https://www.youtube.com/watch?v=wrfbI5eyLAI", openLabel: "Open on YouTube",
+  });
+  const sp = playerFor(card({ url: "https://open.spotify.com/episode/1on0uaHs2oWCMwWPId8KSh" }));
+  assert.deepEqual(sp, {
+    kind: "spotify", embedUrl: "https://open.spotify.com/embed/episode/1on0uaHs2oWCMwWPId8KSh",
+    openUrl: "https://open.spotify.com/episode/1on0uaHs2oWCMwWPId8KSh", openLabel: "Open in Spotify",
+  });
+  assert.equal(playerFor(card({ url: "https://example.com/post" })), null);
 });
