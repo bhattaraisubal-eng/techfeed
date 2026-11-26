@@ -7,13 +7,14 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Path, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from ingest.config import load_env_file, require
+from .cursor import InvalidCursor, decode_cursor, encode_cursor
 from .db import create_pool
-from .queries import find_item, list_sources
-from .schemas import Error, Health, ItemDetail, SourceList
+from .queries import find_cards, find_item, list_sources
+from .schemas import CardPage, Error, Health, ItemDetail, Platform, SourceList
 
 
 @asynccontextmanager
@@ -74,3 +75,56 @@ def get_item(item_id: int = Path(ge=1), conn: psycopg.Connection = Depends(get_c
         raise HTTPException(status_code=404, detail="item not found")
     return item
 
+
+# --- the feed and Shorts ------------------------------------------------------
+
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100            # a client can't ask for the whole table at once
+FEED_CACHE_SECONDS = 300       # ingestion runs every few hours: 5 minutes stale is fine
+
+PAGE_ERRORS = {400: {"model": Error, "description": "The cursor isn't one this API made"}}
+
+
+def card_page(conn, response: Response, *, shorts: bool, cursor: str | None, limit: int, **filters) -> dict:
+    """One page of cards plus the cursor for the next one. Shared by /feed and /shorts."""
+    try:
+        after = decode_cursor(cursor) if cursor is not None else None
+    except InvalidCursor:
+        # 400, not 422: FastAPI checked it's a string; only we can tell it's not ours.
+        raise HTTPException(status_code=400, detail="invalid cursor") from None
+
+    # Ask for one more than the page size: if it comes back, there IS a next
+    # page, and we know it without a second COUNT(*) query.
+    rows = find_cards(conn, shorts=shorts, limit=limit + 1, after=after, **filters)
+    page, has_more = rows[:limit], len(rows) > limit
+    next_cursor = encode_cursor(page[-1]["published_at"], page[-1]["id"]) if has_more else None
+
+    # Browsers and CDNs may reuse this response for 5 minutes. Set only on
+    # success: an error raised above never carries it.
+    response.headers["Cache-Control"] = f"public, max-age={FEED_CACHE_SECONDS}"
+    return {"items": page, "next_cursor": next_cursor}
+
+
+@app.get("/v1/feed", response_model=CardPage, responses=PAGE_ERRORS)
+def get_feed(
+    response: Response,
+    cursor: str | None = Query(None, description="next_cursor from the previous page; omit for the first page"),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    platform: Platform | None = None,
+    source_id: int | None = Query(None, ge=1),
+    conn: psycopg.Connection = Depends(get_conn),
+):
+    """Everything except Shorts, newest first. Filter by platform and/or source."""
+    return card_page(conn, response, shorts=False, cursor=cursor, limit=limit, platform=platform, source_id=source_id)
+
+
+@app.get("/v1/shorts", response_model=CardPage, responses=PAGE_ERRORS)
+def get_shorts(
+    response: Response,
+    cursor: str | None = Query(None, description="next_cursor from the previous page; omit for the first page"),
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    source_id: int | None = Query(None, ge=1),
+    conn: psycopg.Connection = Depends(get_conn),
+):
+    """YouTube Shorts, newest first. (No platform filter: they're all YouTube.)"""
+    return card_page(conn, response, shorts=True, cursor=cursor, limit=limit, source_id=source_id)

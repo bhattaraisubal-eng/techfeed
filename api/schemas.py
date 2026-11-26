@@ -89,3 +89,14 @@ class ItemDetail(Card):
     """
 
     tags: list[str]
+
+
+class CardPage(BaseModel):
+    """GET /v1/feed and /v1/shorts: one page of cards.
+
+    next_cursor: pass it back as ?cursor= for the next page; None means this
+    is the last page. Clients must treat it as an opaque string.
+    """
+
+    items: list[Card]
+    next_cursor: str | None

@@ -61,3 +61,64 @@ def list_sources(conn) -> list[dict]:
     # tuple, so it maps straight onto the Pydantic model by name.
     with conn.cursor(row_factory=dict_row) as cur:
         return cur.execute(SOURCES_SQL).fetchall()
+
+
+# --- the feed and Shorts: one query, two lists --------------------------------
+
+FEED_DESCRIPTION_CHARS = 280   # a card shows a teaser; the detail view has it whole
+
+CARDS_SQL = """
+SELECT c.id,
+       c.platform,
+       c.content_type,
+       c.title,
+       left(c.description, {description_chars}) AS description,
+       c.url,
+       COALESCE(c.thumbnail_url, s.logo_override, s.logo_url) AS image_url,
+       c.author,
+       c.published_at,
+       c.duration_seconds,
+       json_build_object('id', s.id, 'name', s.name) AS source
+  FROM content_items c
+  JOIN sources s ON s.id = c.source_id
+ WHERE {conditions}
+ ORDER BY c.published_at DESC, c.id DESC   -- id breaks ties: the order is total
+ LIMIT %(limit)s
+"""
+
+
+def find_cards(conn, *, shorts: bool, limit: int, after=None, platform=None, source_id=None) -> list[dict]:
+    """Up to `limit` cards, newest first, with the keys of `Card`.
+
+    shorts:    True for the Shorts section, False for the feed (everything else).
+    after:     (published_at, id) of the last card already seen, from the cursor.
+               Only cards strictly older than it come back.
+    platform, source_id: optional filters; None means "don't filter".
+    """
+    # Each condition is a FIXED piece of SQL; only the values are parameters.
+    # That's why building the WHERE this way is safe from SQL injection: user
+    # input never becomes SQL text, it only fills %(name)s slots.
+    conditions = [
+        "c.is_short" if shorts else "NOT c.is_short",   # matches the partial index's WHERE
+        "c.published_at <= now()",                       # a post scheduled for tomorrow waits
+        "s.status <> 'disabled'",
+    ]
+    params = {"limit": limit}
+    if after is not None:
+        # The keyset condition: a row comparison. (a, b) < (x, y) means
+        # a < x, OR a = x AND b < y. So items at the SAME moment as the last
+        # one seen are split by id instead of all being skipped (with a plain
+        # published_at < x) or all repeated (with <=). Postgres reads this
+        # straight off the (published_at DESC, id DESC) index.
+        conditions.append("(c.published_at, c.id) < (%(after_published)s, %(after_id)s)")
+        params["after_published"], params["after_id"] = after
+    if platform is not None:
+        conditions.append("c.platform = %(platform)s")
+        params["platform"] = platform
+    if source_id is not None:
+        conditions.append("c.source_id = %(source_id)s")
+        params["source_id"] = source_id
+
+    sql = CARDS_SQL.format(description_chars=FEED_DESCRIPTION_CHARS, conditions="\n   AND ".join(conditions))
+    with conn.cursor(row_factory=dict_row) as cur:
+        return cur.execute(sql, params).fetchall()

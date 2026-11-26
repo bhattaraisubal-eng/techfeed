@@ -111,11 +111,12 @@ CREATE TABLE content_items (
 -- The feed shows the newest items first.
 CREATE INDEX content_items_published_at_idx ON content_items (published_at DESC);
 
--- The Shorts section: newest Shorts first. A partial index holds only the rows
--- matching its WHERE, so it stays small (about a third of videos) and the
--- query below can read it directly:
---   SELECT ... FROM content_items WHERE is_short ORDER BY published_at DESC LIMIT 50;
-CREATE INDEX content_items_shorts_idx ON content_items (published_at DESC) WHERE is_short;
+-- GET /v1/shorts: newest Shorts first, paged by a cursor like the feed. A
+-- partial index holds only the rows matching its WHERE, so it stays small
+-- (about a third of videos) and the query below can read it directly:
+--   SELECT ... FROM content_items WHERE is_short AND (published_at, id) < (%s, %s)
+--    ORDER BY published_at DESC, id DESC LIMIT 21;
+CREATE INDEX content_items_shorts_page_idx ON content_items (published_at DESC, id DESC) WHERE is_short;
 
 -- GET /v1/feed: everything except Shorts, newest first, paged by a cursor:
 --   ... WHERE NOT is_short AND (published_at, id) < (%s, %s)
