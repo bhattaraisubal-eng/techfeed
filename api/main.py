@@ -3,12 +3,14 @@
 Run from the project folder:
     .venv/bin/uvicorn api.main:app --reload
 """
+import pathlib
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from ingest.config import load_env_file, require
 from .cursor import InvalidCursor, decode_cursor, encode_cursor
@@ -128,3 +130,13 @@ def get_shorts(
 ):
     """YouTube Shorts, newest first. (No platform filter: they're all YouTube.)"""
     return card_page(conn, response, shorts=True, cursor=cursor, limit=limit, source_id=source_id)
+
+
+# --- the web page ---------------------------------------------------------------
+# The React app, built by `npm run build` into frontend/dist. Mounted LAST:
+# a mount at "/" matches every path, so everything above (/health, /v1/...)
+# must be registered first to win. html=True serves index.html for "/".
+# Only if the build exists, so the API (and its tests) run without Node.
+FRONTEND_DIR = pathlib.Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

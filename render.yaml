@@ -9,7 +9,10 @@ services:
     plan: free                 # sleeps after ~15 min idle; the next request waits ~1 min to wake it
     region: virginia           # same AWS region as Neon (us-east-1): ~1 ms per query instead of ~30-70 ms
     branch: main               # every push to main redeploys
-    buildCommand: pip install -r requirements.txt
+    # Python packages, then the React page: npm ci installs exactly what
+    # package-lock.json lists, and npm run build writes frontend/dist, which
+    # FastAPI serves at "/".
+    buildCommand: pip install -r requirements.txt && cd frontend && npm ci && npm run build
     # 0.0.0.0: listen on every network interface, so Render's router can reach
     # the app (127.0.0.1 would only accept connections from inside the machine).
     # $PORT: Render picks the port and passes it in.
@@ -20,3 +23,6 @@ services:
       # created; paste Neon's POOLED connection string there.
       - key: DATABASE_URL
         sync: false
+      # Vite 8 needs Node 20.19+ or 22.12+; pin the major version the build uses.
+      - key: NODE_VERSION
+        value: "22"
