@@ -1,0 +1,22 @@
+# Render Blueprint: how Render builds and runs the Tech Feed API.
+# Render reads this file from the repo (Dashboard → New → Blueprint).
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: techfeed-api
+    runtime: python
+    plan: free                 # sleeps after ~15 min idle; the next request waits ~1 min to wake it
+    region: virginia           # same AWS region as Neon (us-east-1): ~1 ms per query instead of ~30-70 ms
+    branch: main               # every push to main redeploys
+    buildCommand: pip install -r requirements.txt
+    # 0.0.0.0: listen on every network interface, so Render's router can reach
+    # the app (127.0.0.1 would only accept connections from inside the machine).
+    # $PORT: Render picks the port and passes it in.
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health   # Render only switches traffic to a new deploy once this answers 200
+    envVars:
+      # sync: false = no value in git. Render asks for it when the Blueprint is
+      # created; paste Neon's POOLED connection string there.
+      - key: DATABASE_URL
+        sync: false
