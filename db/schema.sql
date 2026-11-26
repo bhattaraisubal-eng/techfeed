@@ -117,6 +117,13 @@ CREATE INDEX content_items_published_at_idx ON content_items (published_at DESC)
 --   SELECT ... FROM content_items WHERE is_short ORDER BY published_at DESC LIMIT 50;
 CREATE INDEX content_items_shorts_idx ON content_items (published_at DESC) WHERE is_short;
 
+-- GET /v1/feed: everything except Shorts, newest first, paged by a cursor:
+--   ... WHERE NOT is_short AND (published_at, id) < (%s, %s)
+--       ORDER BY published_at DESC, id DESC LIMIT 21;
+-- `id` is in the index because two items can share a published_at: it makes
+-- the order total, so a page boundary never skips or repeats an item.
+CREATE INDEX content_items_feed_idx ON content_items (published_at DESC, id DESC) WHERE NOT is_short;
+
 -- "All items from this source", for health stats. PostgreSQL also uses it to
 -- check ON DELETE RESTRICT quickly. (It doesn't index foreign keys on its own.)
 CREATE INDEX content_items_source_id_idx ON content_items (source_id);
