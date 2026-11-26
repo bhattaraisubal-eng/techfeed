@@ -23,6 +23,8 @@ services:
       # created; paste Neon's POOLED connection string there.
       - key: DATABASE_URL
         sync: false
-      # Vite 8 needs Node 20.19+ or 22.12+; pin the major version the build uses.
+      # Node 24 (LTS) ships npm 11, the same npm that wrote package-lock.json.
+      # With Node 22's npm 10, `npm ci` rejects the lockfile as out of sync
+      # (npm 10 and 11 record optional dependencies differently).
       - key: NODE_VERSION
-        value: "22"
+        value: "24"
