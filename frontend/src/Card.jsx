@@ -1,49 +1,62 @@
-// One item in the feed. Everything shown comes straight from the API's Card.
-// React escapes text in {braces}, so a title containing <script> is shown as
-// text, never run: that's why we never use dangerouslySetInnerHTML here.
+// One item. The whole card is a link to the original; the ★ is a separate
+// button next to it (a button inside a link is invalid HTML and unreachable
+// by keyboard). React escapes text in {braces}, so titles can't inject HTML.
+import { useState } from "react";
+import { formatDuration, safeUrl, thumbnailFor, timeAgo } from "./lib.js";
 
-// "3h ago", "2d ago": Intl formats it in the reader's language.
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "narrow" });
-function timeAgo(iso) {
-  const seconds = (new Date(iso) - Date.now()) / 1000;
-  for (const [unit, size] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]]) {
-    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
-  }
-  return "just now";
-}
+export default function Card({ card, layout, saved, seen, onOpen, onToggleSave }) {
+  const thumbnail = thumbnailFor(card);
+  const [broken, setBroken] = useState(false);        // the image 404'd: show the placeholder instead
+  const duration = formatDuration(card.duration_seconds);
+  const showDescription = layout !== "short" && card.content_type !== "video" && card.description;
 
-function duration(seconds) {
-  if (!seconds) return null;
-  const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
-  return h ? `${h} h ${m} min` : `${m} min`;
-}
-
-// Only follow http(s) links: a feed could, in theory, send "javascript:...".
-const safeUrl = (url) => (/^https?:\/\//i.test(url) ? url : undefined);
-
-// layout: "video" | "short" | "podcast" | "article", set by the section.
-// Same data every time; only what's shown and where changes (see styles.css).
-export default function Card({ card, layout = "article" }) {
-  const meta = [duration(card.duration_seconds), timeAgo(card.published_at)].filter(Boolean).join(" · ");
-  const showDescription = card.description && (layout === "podcast" || layout === "article");
   return (
-    <li className={`card card-${layout}`}>
-      {/* noopener: the opened tab can't control this one. noreferrer: don't tell it where we came from. */}
-      <a href={safeUrl(card.url)} target="_blank" rel="noopener noreferrer">
-        <div className="thumb">
-          {card.image_url
-            ? <img src={card.image_url} alt="" loading="lazy" />  // lazy: only downloaded when scrolled near
-            : <span aria-hidden="true">{card.source.name[0]}</span>}
+    <li className={`card${seen ? " is-seen" : ""}`} data-id={card.id}>
+      {/* noopener: the new tab can't control this one; noreferrer: and isn't told where it came from. */}
+      <a className="card-link" href={safeUrl(card.url)} target="_blank" rel="noopener noreferrer"
+         onClick={(event) => onOpen(card, layout, event)}>
+        <div className={`thumb thumb-${layout}`}>
+          {thumbnail && !broken
+            ? <img src={thumbnail} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+            : (
+              <div className="placeholder" aria-hidden="true">
+                <span className="placeholder-source">{card.source.name}</span>
+                <span className="placeholder-title">{card.title}</span>
+              </div>
+            )}
+          {duration && <span className="badge duration">{duration}</span>}
+          {seen && <span className="badge seen">Seen</span>}
         </div>
-        <div className="body">
-          <p className="source">{card.source.name}</p>
-          <h2>{card.title}</h2>
-          {showDescription && <p className="description">{card.description}</p>}
-          <p className="meta">
-            <time dateTime={card.published_at} title={new Date(card.published_at).toLocaleString()}>{meta}</time>
+        <div className="card-body">
+          <h3 className="card-title">{card.title}</h3>
+          {showDescription && <p className="card-description">{card.description}</p>}
+          <p className="card-meta">
+            <span className="card-source">{card.source.name}</span>
+            <span aria-hidden="true"> · </span>
+            <time dateTime={card.published_at} title={new Date(card.published_at).toLocaleString()}>
+              {timeAgo(card.published_at)}
+            </time>
           </p>
         </div>
       </a>
+      <button type="button" className={`star${saved ? " is-saved" : ""}`} aria-pressed={saved}
+              aria-label={saved ? `Remove from saved: ${card.title}` : `Save for later: ${card.title}`}
+              onClick={() => onToggleSave(card)}>
+        <span aria-hidden="true">{saved ? "★" : "☆"}</span>
+      </button>
+    </li>
+  );
+}
+
+/** A grey stand-in with the card's shape, shown while a page loads. */
+export function SkeletonCard({ layout }) {
+  return (
+    <li className="card skeleton" aria-hidden="true">
+      <div className={`thumb thumb-${layout}`} />
+      <div className="card-body">
+        <div className="skeleton-line" />
+        <div className="skeleton-line short" />
+      </div>
     </li>
   );
 }
