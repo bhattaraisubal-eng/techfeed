@@ -4,13 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Card, { SkeletonCard } from "./Card.jsx";
 import { usePagedFeed } from "./hooks.js";
-import { groupByDate, matchesSearch, topChannels } from "./lib.js";
+import { groupByDate, isPlainClick, matchesSearch, topChannels, youtubeId } from "./lib.js";
+import ShortsViewer from "./ShortsViewer.jsx";
 
 const SKELETONS = { video: 8, short: 12 };
 const WAKING_HINT_AFTER_MS = 4000;
 const SCROLL_MARGIN_PX = 600;
 
-export default function Feed({ section, sourceId, onSelectSource, query, cardProps }) {
+export default function Feed({ section, sourceId, onSelectSource, query, cardProps, onSeen }) {
   const feed = usePagedFeed(section, sourceId);
   const searching = query.trim() !== "";
 
@@ -67,6 +68,24 @@ export default function Feed({ section, sourceId, onSelectSource, query, cardPro
   // page, or an empty page that has a cursor), keep going.
   useEffect(() => { loadIfNearEnd(); }, [loadIfNearEnd]);
 
+  // --- the Shorts viewer ---
+  // On the Shorts tab a plain click opens the swipeable viewer at that Short,
+  // over the same list the grid shows (search included). It lives here, not in
+  // App, because it needs this tab's items and loadMore().
+  const [viewerAt, setViewerAt] = useState(null);          // index into `visible`, or null when closed
+  const openShort = useCallback((card, layout, event) => {
+    onSeen(card.id);
+    if (!isPlainClick(event) || !youtubeId(card.url)) return;   // new-tab clicks keep working
+    event.preventDefault();
+    setViewerAt(visible.findIndex((c) => c.id === card.id));
+  }, [visible, onSeen]);
+  const closeViewer = useCallback((lastId) => {
+    setViewerAt(null);
+    // Back in the grid, put the last Short you watched in view.
+    requestAnimationFrame(() => document.querySelector(`.card[data-id="${lastId}"]`)?.scrollIntoView({ block: "center" }));
+  }, []);
+  const shortsProps = section.layout === "short" ? { onOpen: openShort } : null;
+
   // --- slow first load: Render's free tier may be starting up ---
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -119,7 +138,7 @@ export default function Feed({ section, sourceId, onSelectSource, query, cardPro
             <div key={group.label} className="date-group">
               <h2 className="group-title">{group.label}</h2>
               <ul className={`grid grid-${section.layout}`}>
-                {group.cards.map((card) => <Card key={card.id} card={card} layout={section.layout} {...cardProps(card)} />)}
+                {group.cards.map((card) => <Card key={card.id} card={card} layout={section.layout} {...cardProps(card)} {...shortsProps} />)}
               </ul>
             </div>
           ))}
@@ -149,6 +168,12 @@ export default function Feed({ section, sourceId, onSelectSource, query, cardPro
       )}
 
       <div ref={sentinel} className="sentinel" aria-hidden="true" />
+
+      {viewerAt !== null && viewerAt >= 0 && (
+        // While searching, the viewer stops at the last match: more pages may hold no matches at all.
+        <ShortsViewer items={visible} startIndex={viewerAt} onClose={closeViewer} onSeen={onSeen} cardProps={cardProps}
+                      loadMore={loadMore} hasMore={Boolean(feed.cursor) && !searching} status={feed.status} onRetry={feed.retry} />
+      )}
     </section>
   );
 }

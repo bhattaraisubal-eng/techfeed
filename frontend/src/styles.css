@@ -216,6 +216,52 @@ button, input { font: inherit; color: inherit; }
 .player-footer a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .player-footer a:hover { text-decoration: underline; }
 
+/* --- Shorts viewer: full screen, one Short per screen, the browser snaps each swipe ------------ */
+.shorts-viewer {
+  /* the slide's height; the stage is 9:16 of it, and never wider than the screen */
+  --short-h: min(calc(100dvh - 104px), calc((100vw - 2 * var(--gutter)) * 16 / 9));
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text);
+}
+.shorts-viewer::backdrop { background: var(--bg); }
+.shorts-track {
+  height: 100%; margin: 0; padding: 0; list-style: none; overflow-y: auto;
+  scroll-snap-type: y mandatory;          /* every swipe ends exactly on a slide */
+  overscroll-behavior: contain;           /* don't scroll the page behind at either end */
+  scrollbar-width: none;
+}
+.shorts-track::-webkit-scrollbar { display: none; }
+.shorts-track:focus { outline: none; }
+.short-slide {
+  height: 100%; scroll-snap-align: start;
+  scroll-snap-stop: always;               /* a fast flick still stops at the very next Short */
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 12px var(--gutter);
+}
+.short-stage {
+  position: relative; height: var(--short-h); width: calc(var(--short-h) * 9 / 16);
+  background: var(--surface); border-radius: var(--radius); overflow: hidden;
+}
+.short-stage img, .short-player, .short-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.short-stage img { object-fit: cover; }
+.short-player iframe { width: 100%; height: 100%; border: 0; }
+.short-info { width: calc(var(--short-h) * 9 / 16); display: flex; align-items: center; gap: 10px; }
+.short-text { flex: 1; min-width: 0; }
+.short-title {
+  margin: 0; font-weight: 600; font-size: 0.95rem; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.short-source { margin: 2px 0 0; font-size: 0.8rem; color: var(--text-muted); }
+.short-star.is-saved { color: var(--star); }
+.short-open { flex: none; font-size: 0.85rem; font-weight: 600; color: var(--accent); text-decoration: none; }
+.short-open:hover { text-decoration: underline; }
+.short-end { justify-content: center; }
+.shorts-close { position: absolute; top: 12px; right: var(--gutter); }
+.shorts-nav { position: absolute; right: var(--gutter); top: 50%; transform: translateY(-50%); display: grid; gap: 10px; }
+.shorts-nav .icon-button { width: 44px; height: 44px; }
+.shorts-nav .icon-button:disabled { opacity: 0.35; cursor: default; }
+@media (hover: none) { .shorts-nav { display: none; } }     /* touch screens swipe instead */
+
 /* --- phones -------------------------------------------------------------------------------------------- */
 @media (max-width: 600px) {
   .topbar { flex-wrap: wrap; }

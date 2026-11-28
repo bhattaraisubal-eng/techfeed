@@ -4,15 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import Card from "./Card.jsx";
 import Feed from "./Feed.jsx";
 import { useDebounced, useStoredState, useUrlState } from "./hooks.js";
-import { groupByDate, matchesSearch, playerFor } from "./lib.js";
+import { groupByDate, isPlainClick, matchesSearch, playerFor } from "./lib.js";
 import PlayerModal from "./PlayerModal.jsx";
 import { SECTIONS, findSection } from "./sections.js";
 
 const SEEN_LIMIT = 5000;   // keep storage small: the oldest "seen" ids drop off
-
-// A plain click opens the player; cmd/ctrl/shift/middle-click keep the
-// browser's "open in new tab" behaviour.
-const isPlainClick = (event) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 export default function App() {
   const [{ tab, sourceId }, navigate] = useUrlState();
@@ -99,6 +95,7 @@ export default function App() {
           </section>
         ) : (
           <Feed key={section.id} section={section} sourceId={sourceId} query={query} cardProps={cardProps}
+                onSeen={markSeen}
                 onSelectSource={(id) => navigate({ tab: section.id, sourceId: id })} />
         )}
       </main>

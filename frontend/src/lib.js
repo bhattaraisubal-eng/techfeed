@@ -159,5 +159,10 @@ export function appendUnique(loaded, page) {
   return [...loaded, ...page.filter((card) => !seen.has(card.id))];
 }
 
+/** A plain left click. Cmd/ctrl/shift/alt- and middle-clicks mean "open in a
+ *  new tab", so those keep the browser's normal link behaviour. */
+export const isPlainClick = (event) =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
 /** Only follow http(s) links: a feed could, in theory, send "javascript:...". */
 export const safeUrl = (url) => (/^https?:\/\//i.test(url) ? url : undefined);

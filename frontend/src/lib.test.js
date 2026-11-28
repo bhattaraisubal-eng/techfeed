@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  appendUnique, dateGroup, formatDuration, groupByDate, matchesSearch, playerFor, safeUrl,
+  appendUnique, dateGroup, formatDuration, groupByDate, isPlainClick, matchesSearch, playerFor, safeUrl,
   spotifyEpisodeId, thumbnailFor, topChannels, youtubeId,
 } from "./lib.js";
 
@@ -92,6 +92,14 @@ test("matchesSearch: title or channel, case-insensitive", () => {
 test("appendUnique never duplicates an id", () => {
   const merged = appendUnique([card({ id: 1 }), card({ id: 2 })], [card({ id: 2 }), card({ id: 3 })]);
   assert.deepEqual(merged.map((c) => c.id), [1, 2, 3]);
+});
+
+test("isPlainClick: only an unmodified left click", () => {
+  const click = (over = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...over });
+  assert.ok(isPlainClick(click()));
+  for (const over of [{ button: 1 }, { metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }]) {
+    assert.ok(!isPlainClick(click(over)), JSON.stringify(over));
+  }
 });
 
 test("safeUrl only allows http(s)", () => {
