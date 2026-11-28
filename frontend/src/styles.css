@@ -232,6 +232,17 @@ button, input { font: inherit; color: inherit; }
 }
 .shorts-track::-webkit-scrollbar { display: none; }
 .shorts-track:focus { outline: none; }
+/* The one player: positioned (in JS) over the current Short's stage, inside the
+   scrolling list, so it moves with its slide. */
+.shorts-track { position: relative; }
+.shorts-layer { position: absolute; border-radius: var(--radius); overflow: hidden; background: transparent; }
+.shorts-layer[hidden] { display: none; }
+/* Beside the player, never on it (YouTube's embed rules). */
+.unmute {
+  position: absolute; top: 12px; left: var(--gutter); padding: 8px 12px; cursor: pointer;
+  border: 0; border-radius: 999px; background: var(--badge-bg); color: var(--badge-text); font-weight: 600;
+}
+p.unmute { margin: 0; cursor: default; }
 .short-slide {
   height: 100%; scroll-snap-align: start;
   scroll-snap-stop: always;               /* a fast flick still stops at the very next Short */
